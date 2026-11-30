@@ -58,7 +58,9 @@ def test_buy_signal(current, expected):
     assert analysis.buy_signal(current, 100) == expected
 
 
-@pytest.mark.parametrize(("spread", "expected"), [(4.9, "Stable"), (5, "Moderate"), (15, "Volatile")])
+@pytest.mark.parametrize(
+    ("spread", "expected"), [(4.9, "Stable"), (5, "Moderate"), (15, "Volatile")]
+)
 def test_stability(spread, expected):
     assert analysis.stability(spread, 100) == expected
 
