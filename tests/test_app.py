@@ -13,6 +13,7 @@ from tkinter import messagebox
 import pytest
 
 from main import BazarDorApp
+from ui import COLORS
 
 ROWS = [
     ("2026-10-01", "Onion (Local)", "Karwan Bazar", 60),
@@ -147,3 +148,19 @@ def test_shopping_list_with_family_basket_and_budget(app):
     assert "Over your 200 Tk budget by 60.00 Tk" in text
     assert "No prices yet for:" in text
     assert len(table_rows(tab.estimate_table)) == 2  # onion and potato have prices
+
+
+def test_a_new_message_stays_highlighted_for_its_full_time(app, window):
+    def pending():
+        return window.tk.splitlist(window.tk.call("after", "info"))
+
+    app.say("First message")
+    first_fade = app.fade_job
+    app.say("Second message, a moment later")
+    # The first message's fade must not grey out the second one early
+    assert first_fade not in pending()
+    assert app.fade_job in pending()
+
+    app.fade_message()
+    assert app.fade_job is None
+    assert str(app.message.cget("foreground")) == COLORS["muted"]
