@@ -18,6 +18,8 @@ from tab_prices import PricesTab
 from tab_shopping import ShoppingTab
 from ui import COLORS, FONT, setup_styles
 
+MESSAGE_MS = 3500  # how long a new message at the bottom stays highlighted (milliseconds)
+
 # Tuple: friendly tips, one is picked at random
 TIPS = (
     "Tip: ask the price first, then use Fair Price Check before you pay.",
@@ -85,15 +87,21 @@ class BazarDorApp:
     def build_message_bar(self):
         self.message = ttk.Label(self.window, text="", padding=(18, 8), font=(FONT, 12))
         self.message.pack(fill="x")
+        self.fade_job = None  # the pending "grey out the message" timer, if any
 
     # ---------- things every tab can ask the app to do ----------
 
     def say(self, text):
         """Show a message at the bottom, highlighted for a few seconds."""
         self.message.config(text=text, foreground=COLORS["primary"])
-        self.window.after(3500, self.fade_message)
+        # A new message gets its full few seconds: cancel the fade that an
+        # earlier message started, or it would grey this one out early.
+        if self.fade_job is not None:
+            self.window.after_cancel(self.fade_job)
+        self.fade_job = self.window.after(MESSAGE_MS, self.fade_message)
 
     def fade_message(self):
+        self.fade_job = None
         self.message.config(foreground=COLORS["muted"])
 
     def new_tip(self):
