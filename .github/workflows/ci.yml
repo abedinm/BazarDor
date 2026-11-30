@@ -33,6 +33,9 @@ jobs:
     name: test (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    env:
+      # Fail, rather than skip, the window tests if Tkinter can't open a window
+      BAZARDOR_REQUIRE_GUI: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -50,4 +53,8 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Tests
+        if: runner.os != 'Linux'
         run: uv run pytest -v
+      - name: Tests (with a virtual display for the window tests)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a uv run pytest -v

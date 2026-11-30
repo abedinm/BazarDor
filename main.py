@@ -29,7 +29,7 @@ TIPS = (
 
 
 class BazarDorApp:
-    def __init__(self, window):
+    def __init__(self, window, book=None):
         self.window = window
         self.window.title("BazarDor - Daily Market Price Tracker")
         self.window.geometry("1080x800")
@@ -37,7 +37,9 @@ class BazarDorApp:
         self.window.configure(bg=COLORS["background"])
         setup_styles(window)
 
-        self.book = PriceBook()  # every tab shares this one PriceBook
+        # Every tab shares this one PriceBook. Tests pass their own, so they
+        # never touch data/prices.json.
+        self.book = book if book is not None else PriceBook()
 
         self.build_header()
         self.tabs = ttk.Notebook(self.window)
