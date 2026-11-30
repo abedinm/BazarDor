@@ -23,6 +23,9 @@ class PriceBook:
         self.records = []  # list of PriceRecord objects
         self.used_ids = set()  # set of IDs in use, so no ID appears twice
         self.entry_keys = set()  # set of (date, item, market) tuples already recorded
+        # False when the data file exists but could not be read: saving then would
+        # replace the user's records with whatever was added in this session.
+        self.can_save = True
         self.load_message = self.load()
 
     # ---------- add / find / search / update / delete ----------
@@ -94,6 +97,8 @@ class PriceBook:
 
     def save(self):
         """Write every record to the JSON file. Returns True if it worked."""
+        if not self.can_save:
+            return False
         data = [record.to_dict() for record in self.records]
         try:
             os.makedirs(os.path.dirname(self.file_name), exist_ok=True)
@@ -106,12 +111,25 @@ class PriceBook:
     def load(self):
         """Read records from the JSON file. Returns a message for the user."""
         try:
-            with open(self.file_name) as file:
+            with open(self.file_name, encoding="utf-8") as file:
                 data = json.load(file)
         except FileNotFoundError:
             return "No saved prices yet - starting with an empty list."
-        except json.JSONDecodeError:
+        except ValueError:
+            # Not valid JSON, or not even text (JSONDecodeError and
+            # UnicodeDecodeError are both ValueErrors)
             return self.keep_damaged_file()
+        except OSError as error:
+            # For example a folder with that name, no permission, or a file
+            # locked by another program
+            self.can_save = False
+            return (
+                f"Could not read the data file ({error.strerror or error}), so the app started "
+                "with an empty list. Changes won't be saved until you restart the app."
+            )
+
+        if not isinstance(data, list):
+            return self.keep_damaged_file()  # valid JSON, but not a list of records
 
         skipped = 0
         for entry in data:
@@ -141,7 +159,8 @@ class PriceBook:
 
     def keep_damaged_file(self):
         """Copy a damaged data file aside, so the next save can't overwrite it."""
-        backup = self.file_name.replace(".json", "_damaged.json")
+        stem, extension = os.path.splitext(self.file_name)
+        backup = stem + "_damaged" + extension
         try:
             shutil.copy(self.file_name, backup)
             note = f" A copy was saved as {os.path.basename(backup)}."
