@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -163,3 +164,45 @@ def test_an_unpadded_date_sorts_in_date_order(data_file):
     september = book.add_record("2026-9-1", "Sugar", "Supershop", "110")
     assert september.date == "2026-09-01"
     assert book.newest_first(book.records) == [october, september]
+
+
+@pytest.mark.parametrize("content", ["null", "5", '"prices"', '{"id": 1, "date": "2026-10-01"}'])
+def test_json_that_is_not_a_list_counts_as_damaged(tmp_path, data_file, content):
+    with open(data_file, "w") as file:
+        file.write(content)
+
+    book = PriceBook(data_file)
+    assert book.records == []
+    assert "damaged" in book.load_message
+    assert (tmp_path / "prices_damaged.json").read_text() == content
+
+
+def test_a_file_that_is_not_text_counts_as_damaged(tmp_path, data_file):
+    with open(data_file, "wb") as file:
+        file.write(b"\xff\xfe\x00\x81 not text")
+
+    book = PriceBook(data_file)
+    assert book.records == []
+    assert "damaged" in book.load_message
+    assert (tmp_path / "prices_damaged.json").read_bytes() == b"\xff\xfe\x00\x81 not text"
+
+
+def test_an_unreadable_data_file_does_not_crash_and_is_not_overwritten(data_file):
+    os.mkdir(data_file)  # a folder where the file should be: open() raises an OSError
+
+    book = PriceBook(data_file)
+    assert book.records == []
+    assert "Could not read the data file" in book.load_message
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    assert not book.save()
+    assert os.path.isdir(data_file)
+
+
+def test_the_damaged_copy_sits_next_to_the_data_file(tmp_path):
+    folder = tmp_path / "backup.json.d"
+    folder.mkdir()
+    data_file = folder / "prices.json"
+    data_file.write_text("not json")
+
+    PriceBook(str(data_file))
+    assert (folder / "prices_damaged.json").read_text() == "not json"
