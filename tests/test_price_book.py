@@ -148,3 +148,18 @@ def test_export_report_writes_one_line_per_entry(tmp_path, data_file):
     assert book.export_report(["first", "second"], str(report))
     assert report.read_text(encoding="utf-8") == "first\nsecond\n"
     assert not book.export_report(["x"], str(tmp_path / "missing" / "report.txt"))
+
+
+def test_an_unpadded_date_is_the_same_day_as_the_padded_one(data_file):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-05", "Sugar", "Supershop", "120")
+    with pytest.raises(ValueError, match="already recorded"):
+        book.add_record("2026-10-5", "Sugar", "Supershop", "125")
+
+
+def test_an_unpadded_date_sorts_in_date_order(data_file):
+    book = PriceBook(data_file)
+    october = book.add_record("2026-10-15", "Sugar", "Supershop", "120")
+    september = book.add_record("2026-9-1", "Sugar", "Supershop", "110")
+    assert september.date == "2026-09-01"
+    assert book.newest_first(book.records) == [october, september]

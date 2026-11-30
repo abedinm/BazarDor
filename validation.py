@@ -40,7 +40,10 @@ def check_date(text):
         raise ValueError("Date can't be in the future.")
     if day.year < EARLIEST_YEAR:
         raise ValueError(f"Date must be in {EARLIEST_YEAR} or later.")
-    return text
+    # Always give back YYYY-MM-DD with two-digit month and day. strptime also
+    # accepts "2026-9-1", and the app compares and sorts dates as text, so an
+    # unpadded date would sort after "2026-10-15" and dodge the duplicate check.
+    return day.isoformat()
 
 
 def check_item(item):

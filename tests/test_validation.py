@@ -36,6 +36,14 @@ def test_check_date_accepts_a_real_past_date():
     assert check_date("  2026-10-15 ") == "2026-10-15"
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("2026-9-1", "2026-09-01"), ("2026-10-5", "2026-10-05"), ("2026-1-01", "2026-01-01")],
+)
+def test_check_date_pads_month_and_day(text, expected):
+    assert check_date(text) == expected
+
+
 @pytest.mark.parametrize("text", ["", "yesterday", "2026-13-01", "2026-02-30"])
 def test_check_date_rejects_text_that_is_not_a_date(text):
     with pytest.raises(ValueError, match="real date"):
