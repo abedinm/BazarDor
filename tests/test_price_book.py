@@ -3,6 +3,7 @@ import os
 
 import pytest
 
+import analysis
 from price_book import PriceBook
 from price_record import PriceRecord
 
@@ -206,3 +207,41 @@ def test_the_damaged_copy_sits_next_to_the_data_file(tmp_path):
 
     PriceBook(str(data_file))
     assert (folder / "prices_damaged.json").read_text() == "not json"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("date", 20261015),  # a number: crashed sorting and analysis
+        ("date", "yesterday"),
+        ("date", "2026-02-30"),
+        ("item", ["Potato"]),  # a list: crashed the load with "unhashable type"
+        ("market", {"name": "Supershop"}),
+        ("price", float("nan")),
+        ("price", float("inf")),
+    ],
+)
+def test_a_record_with_a_field_of_the_wrong_kind_is_skipped(data_file, field, value):
+    good = {"id": 1, "date": "2026-10-01", "item": "Potato", "market": "Karwan Bazar", "price": 30}
+    bad = {"id": 2, "date": "2026-10-01", "item": "Potato", "market": "Supershop", "price": 35}
+    bad[field] = value
+    with open(data_file, "w") as file:
+        json.dump([good, bad], file)  # writes NaN and Infinity as Python's json does
+
+    book = PriceBook(data_file)
+    assert [record.record_id for record in book.records] == [1]
+    assert "Skipped 1" in book.load_message
+    analysis.item_overview(book)  # must not crash
+
+
+def test_an_unpadded_date_in_the_file_is_padded_and_still_counts_as_a_duplicate(data_file):
+    entries = [
+        {"id": 1, "date": "2026-9-1", "item": "Potato", "market": "Karwan Bazar", "price": 30},
+        {"id": 2, "date": "2026-09-01", "item": "Potato", "market": "Karwan Bazar", "price": 31},
+    ]
+    with open(data_file, "w") as file:
+        json.dump(entries, file)
+
+    book = PriceBook(data_file)
+    assert [record.to_dict()["date"] for record in book.records] == ["2026-09-01"]
+    assert "Skipped 1" in book.load_message
