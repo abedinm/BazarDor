@@ -3,6 +3,9 @@
 One PriceRecord = the price of one item, at one market, on one day.
 """
 
+import math
+from datetime import datetime
+
 # Dictionary: item name -> the unit it is sold in
 ITEMS = {
     "Rice (Miniket)": "kg",
@@ -57,14 +60,24 @@ class PriceRecord:
 
     @staticmethod
     def from_dict(data):
-        """Build a PriceRecord from a dictionary read from the JSON file."""
-        return PriceRecord(
-            int(data["id"]),
-            data["date"],
-            data["item"],
-            data["market"],
-            float(data["price"]),
-        )
+        """Build a PriceRecord from a dictionary read from the JSON file.
+
+        The file can be edited by hand, so the type of every field is checked
+        here: a number where the date belongs, or a list where the item name
+        belongs, would otherwise crash the app later on. Raises KeyError,
+        ValueError or TypeError for a record that can't be used.
+        """
+        # strptime raises TypeError for a non-text date and ValueError for a bad one
+        day = datetime.strptime(data["date"], "%Y-%m-%d").date()
+        item = data["item"]
+        market = data["market"]
+        if not isinstance(item, str) or not isinstance(market, str):
+            raise TypeError("item and market must be text")
+        price = float(data["price"])
+        if not math.isfinite(price):
+            raise ValueError("price must be a finite number")
+        # isoformat() pads month and day, so "2026-9-1" is stored as "2026-09-01"
+        return PriceRecord(int(data["id"]), day.isoformat(), item, market, price)
 
     def __str__(self):
         price = f"{self.price:.2f} Tk/{self.unit()}"
