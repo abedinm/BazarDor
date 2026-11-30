@@ -1,0 +1,150 @@
+import json
+
+import pytest
+
+from price_book import PriceBook
+from price_record import PriceRecord
+
+
+def test_price_record_round_trips_through_a_dictionary():
+    record = PriceRecord(7, "2026-10-15", "Egg (Farm)", "Supershop", 150.0)
+    copy = PriceRecord.from_dict(record.to_dict())
+    assert copy.to_dict() == record.to_dict()
+    assert copy.unit() == "dozen"
+    assert copy.key() == ("2026-10-15", "Egg (Farm)", "Supershop")
+    assert str(copy) == "#7 2026-10-15 Egg (Farm) at Supershop: 150.00 Tk/dozen"
+
+
+def test_a_missing_file_gives_an_empty_book(data_file):
+    book = PriceBook(data_file)
+    assert book.records == []
+    assert "No saved prices yet" in book.load_message
+
+
+def test_add_find_update_delete(data_file):
+    book = PriceBook(data_file)
+    first = book.add_record("2026-10-01", "Potato", "Karwan Bazar", "30")
+    second = book.add_record("2026-10-01", "Potato", "Supershop", "38.5")
+    assert (first.record_id, second.record_id) == (1, 2)
+    assert book.find_record(2) is second
+    assert book.find_record(99) is None
+
+    book.update_record(2, "2026-10-02", "Potato", "Supershop", "36")
+    assert (second.date, second.price) == ("2026-10-02", 36.0)
+    # The old key is free again, so a new record can use it
+    book.add_record("2026-10-01", "Potato", "Supershop", "38")
+
+    book.delete_record(1)
+    assert book.find_record(1) is None
+    assert [record.record_id for record in book.records] == [2, 3]
+
+
+def test_add_rejects_a_second_price_for_the_same_day_item_and_market(data_file):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    with pytest.raises(ValueError, match="already recorded"):
+        book.add_record("2026-10-01", "Sugar", "Supershop", "125")
+
+
+def test_update_rejects_moving_onto_the_key_of_another_record(data_file):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    book.add_record("2026-10-02", "Sugar", "Supershop", "122")
+    with pytest.raises(ValueError, match="already recorded"):
+        book.update_record(2, "2026-10-01", "Sugar", "Supershop", "122")
+
+
+def test_update_and_delete_need_an_existing_id(data_file):
+    book = PriceBook(data_file)
+    with pytest.raises(ValueError, match="No record"):
+        book.update_record(5, "2026-10-01", "Sugar", "Supershop", "120")
+    with pytest.raises(ValueError, match="No record"):
+        book.delete_record(5)
+
+
+def test_search_filters_by_item_and_market(make_book):
+    book = make_book(
+        [
+            ("2026-10-01", "Potato", "Karwan Bazar", 30),
+            ("2026-10-01", "Potato", "Supershop", 38),
+            ("2026-10-01", "Sugar", "Supershop", 120),
+        ]
+    )
+    assert len(book.search()) == 3
+    assert len(book.search(item="Potato")) == 2
+    assert len(book.search(market="Supershop")) == 2
+    assert len(book.search("Potato", "Supershop")) == 1
+    assert len(book.records_for("Sugar")) == 1
+
+
+def test_newest_first_sorts_by_date_then_id(make_book):
+    book = make_book(
+        [
+            ("2026-10-01", "Potato", "Karwan Bazar", 30),
+            ("2026-10-08", "Potato", "Karwan Bazar", 32),
+            ("2026-10-08", "Potato", "Supershop", 40),
+        ]
+    )
+    assert [record.record_id for record in book.newest_first(book.records)] == [3, 2, 1]
+
+
+def test_save_then_load_keeps_every_record(data_file):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-01", "Onion (Local)", "Karwan Bazar", "76")
+    book.add_record("2026-10-01", "Onion (Local)", "Supershop", "88.25")
+    assert book.save()
+
+    again = PriceBook(data_file)
+    assert [record.to_dict() for record in again.records] == [
+        record.to_dict() for record in book.records
+    ]
+    assert again.load_message == "Loaded 2 price records."
+
+
+def test_load_skips_broken_unknown_and_duplicate_records(data_file):
+    entries = [
+        {"id": 1, "date": "2026-10-01", "item": "Potato", "market": "Karwan Bazar", "price": 30},
+        {"id": 2, "date": "2026-10-01", "item": "Mango", "market": "Karwan Bazar", "price": 90},
+        {"id": 3, "date": "2026-10-01", "item": "Potato", "market": "Gulshan", "price": 30},
+        {"id": 4, "date": "2026-10-01", "item": "Potato", "market": "Supershop", "price": 0},
+        {"id": 1, "date": "2026-10-02", "item": "Potato", "market": "Supershop", "price": 35},
+        {"id": 6, "date": "2026-10-01", "item": "Potato", "market": "Karwan Bazar", "price": 31},
+        {"id": 7, "date": "2026-10-01", "item": "Potato"},
+        {"id": "x", "date": "2026-10-01", "item": "Potato", "market": "Supershop", "price": 35},
+    ]
+    with open(data_file, "w") as file:
+        json.dump(entries, file)
+
+    book = PriceBook(data_file)
+    assert [record.record_id for record in book.records] == [1]
+    assert book.load_message == "Loaded 1 price records. Skipped 7 broken or duplicate records."
+
+
+def test_a_damaged_file_is_copied_aside_and_the_book_starts_empty(tmp_path, data_file):
+    with open(data_file, "w") as file:
+        file.write('[{"id": 1, "date": ')
+
+    book = PriceBook(data_file)
+    assert book.records == []
+    assert "damaged" in book.load_message
+    backup = tmp_path / "prices_damaged.json"
+    assert backup.read_text() == '[{"id": 1, "date": '
+
+
+def test_new_ids_follow_the_highest_id_in_use(make_book):
+    book = make_book(
+        [
+            ("2026-10-01", "Potato", "Karwan Bazar", 30),
+            ("2026-10-01", "Potato", "Supershop", 38),
+        ]
+    )
+    record = book.add_record("2026-10-02", "Potato", "Supershop", "37")
+    assert record.record_id == 3
+
+
+def test_export_report_writes_one_line_per_entry(tmp_path, data_file):
+    book = PriceBook(data_file)
+    report = tmp_path / "report.txt"
+    assert book.export_report(["first", "second"], str(report))
+    assert report.read_text(encoding="utf-8") == "first\nsecond\n"
+    assert not book.export_report(["x"], str(tmp_path / "missing" / "report.txt"))
