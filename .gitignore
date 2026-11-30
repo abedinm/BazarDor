@@ -16,3 +16,4 @@ __pycache__/
 # Files the app creates while running
 data/prices_damaged.json
 data/price_report.txt
+data/prices.json.tmp

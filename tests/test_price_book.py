@@ -245,3 +245,36 @@ def test_an_unpadded_date_in_the_file_is_padded_and_still_counts_as_a_duplicate(
     book = PriceBook(data_file)
     assert [record.to_dict()["date"] for record in book.records] == ["2026-09-01"]
     assert "Skipped 1" in book.load_message
+
+
+def test_save_leaves_no_temporary_file(tmp_path, data_file):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    assert book.save()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["prices.json"]
+
+
+def test_a_save_that_fails_part_way_keeps_the_old_file(tmp_path, data_file, monkeypatch):
+    book = PriceBook(data_file)
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    assert book.save()
+    saved = (tmp_path / "prices.json").read_text()
+
+    def disk_full(data, file, **options):
+        file.write('[{"id": 1, "da')  # half a record, then the disk is full
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(json, "dump", disk_full)
+    book.add_record("2026-10-02", "Sugar", "Supershop", "125")
+    assert not book.save()
+    assert (tmp_path / "prices.json").read_text() == saved
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["prices.json"]
+    assert len(PriceBook(data_file).records) == 1
+
+
+def test_save_works_with_a_file_name_without_a_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    book = PriceBook("prices.json")
+    book.add_record("2026-10-01", "Sugar", "Supershop", "120")
+    assert book.save()
+    assert len(PriceBook("prices.json").records) == 1

@@ -96,16 +96,31 @@ class PriceBook:
     # ---------- file handling ----------
 
     def save(self):
-        """Write every record to the JSON file. Returns True if it worked."""
+        """Write every record to the JSON file. Returns True if it worked.
+
+        The records are written to a temporary file first, which then replaces
+        the data file in one step. If writing stops part-way (disk full, power
+        cut), the old data file is still complete instead of cut short.
+        """
         if not self.can_save:
             return False
         data = [record.to_dict() for record in self.records]
+        temporary = self.file_name + ".tmp"
         try:
-            os.makedirs(os.path.dirname(self.file_name), exist_ok=True)
-            with open(self.file_name, "w") as file:
+            folder = os.path.dirname(self.file_name)
+            if folder:
+                os.makedirs(folder, exist_ok=True)
+            with open(temporary, "w", encoding="utf-8") as file:
                 json.dump(data, file, indent=2)
+                file.flush()
+                os.fsync(file.fileno())  # make sure it is on disk before the swap
+            os.replace(temporary, self.file_name)
             return True
         except OSError:
+            try:
+                os.remove(temporary)
+            except OSError:
+                pass  # it was never created
             return False
 
     def load(self):
