@@ -1,5 +1,7 @@
 # BazarDor (বাজার দর)
 
+[![CI](https://github.com/abedinm/BazarDor/actions/workflows/ci.yml/badge.svg)](https://github.com/abedinm/BazarDor/actions/workflows/ci.yml)
+
 **Daily Market Price Tracker for Households**
 CSC 4162 Programming in Python, Fall 2026–27, mid-term group project
 
@@ -22,13 +24,37 @@ BazarDor helps families in Dhaka at the two moments that matter:
 ## How to run
 
 You need Python 3.12 or newer. Tkinter comes with Python on Windows and macOS.
+On Linux, install it with your package manager, for example
+`sudo apt install python3-tk` on Ubuntu or Debian.
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-`main.py` is the file to run.
+`main.py` is the file to run. With [uv](https://docs.astral.sh/uv/), `uv run main.py`
+installs the locked versions from `uv.lock` and starts the app in one step.
+
+## Tests
+
+The tests live in `tests/` and use pytest:
+
+```bash
+uv run pytest
+# or, without uv:
+pip install -r requirements.txt pytest
+python -m pytest
+```
+
+- `test_validation.py`, `test_price_book.py` and `test_analysis.py` test the logic:
+  input checks, adding, saving and loading records, damaged files, and every
+  calculation.
+- `test_app.py` builds the real window and uses each tab. It needs a display, so it is
+  skipped where there is none (for example over SSH).
+
+Every push and pull request runs Ruff and the tests on GitHub Actions, on Linux
+(Python 3.12 and 3.13, window tests under Xvfb) and Windows. Run the same lint check
+locally with `uv run ruff check .` and `uv run ruff format --check .`.
 
 ## Features
 
@@ -45,6 +71,8 @@ python main.py
   size; see the cost at each item's cheapest market, the single cheapest market for the
   whole list, and whether it fits your monthly budget.
 - Records are saved to `data/prices.json` after every change and loaded at start.
+  If the file is damaged, it is copied to `data/prices_damaged.json` and the app starts
+  with an empty list, so nothing is overwritten.
 
 ## Files
 
@@ -62,6 +90,8 @@ python main.py
 | `price_book.py` | `PriceBook`: add, find, search, update, delete, save, load |
 | `analysis.py` | NumPy calculations: statistics, cheapest market, change, buy signal, fair price, estimates |
 | `data/prices.json` | 70 sample price records |
+| `tests/` | pytest tests for the logic and the window |
+| `.github/workflows/ci.yml` | Runs Ruff and the tests on every push and pull request |
 
 ## Sample data and estimates
 
