@@ -164,3 +164,43 @@ def test_a_new_message_stays_highlighted_for_its_full_time(app, window):
     app.fade_message()
     assert app.fade_job is None
     assert str(app.message.cget("foreground")) == COLORS["muted"]
+
+
+def test_the_search_stays_after_adding_updating_and_deleting(app):
+    tab = app.prices_tab
+    tab.filter_item.set("Potato")
+    tab.search_records()
+    assert len(table_rows(tab.table)) == 2
+
+    type_into(tab.date_entry, "2026-10-09")
+    tab.item_box.set("Potato")
+    tab.market_box.set("Neighbourhood Shop")
+    type_into(tab.price_entry, "33")
+    tab.add_record()
+    # Only potato rows are shown, including the new one; the filter wasn't reset
+    assert tab.filter_item.get() == "Potato"
+    assert {row[2] for row in table_rows(tab.table)} == {"Potato"}
+    assert len(table_rows(tab.table)) == 3
+
+    tab.table.selection_set(tab.table.get_children()[0])
+    tab.on_row_click(None)
+    type_into(tab.price_entry, "34")
+    tab.update_record()
+    assert {row[2] for row in table_rows(tab.table)} == {"Potato"}
+
+    tab.table.selection_set(tab.table.get_children()[0])
+    tab.on_row_click(None)
+    tab.delete_record()
+    assert len(table_rows(tab.table)) == 2
+    assert tab.filter_item.get() == "Potato"
+
+
+def test_show_all_clears_the_search(app):
+    tab = app.prices_tab
+    tab.filter_item.set("Potato")
+    tab.filter_market.set("Supershop")
+    tab.search_records()
+    assert len(table_rows(tab.table)) == 1
+    tab.show_all()
+    assert (tab.filter_item.get(), tab.filter_market.get()) == ("All", "All")
+    assert len(table_rows(tab.table)) == 6

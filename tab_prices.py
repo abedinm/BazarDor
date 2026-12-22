@@ -89,9 +89,18 @@ class PricesTab:
     # ---------- showing records ----------
 
     def refresh(self):
-        self.filter_item.set(ALL)
-        self.filter_market.set(ALL)
-        self.show_records(self.app.book.records)
+        """Redraw the table after the records changed, keeping the current search."""
+        item, market = self.current_filters()
+        self.filter_item.set(item or ALL)
+        self.filter_market.set(market or ALL)
+        self.show_records(self.app.book.search(item, market))
+
+    def current_filters(self):
+        """The item and market chosen in the search boxes; "" means "any"."""
+        item = self.filter_item.get()
+        market = self.filter_market.get()
+        # "All" means "don't filter", which PriceBook.search expects as ""
+        return ("" if item == ALL else item), ("" if market == ALL else market)
 
     def show_records(self, records):
         rows = []
@@ -196,17 +205,13 @@ class PricesTab:
         self.app.say(f"Deleted record #{record_id}.")
 
     def search_records(self):
-        item = self.filter_item.get()
-        market = self.filter_market.get()
-        # "All" means "don't filter", which PriceBook.search expects as ""
-        if item == ALL:
-            item = ""
-        if market == ALL:
-            market = ""
+        item, market = self.current_filters()
         results = self.app.book.search(item, market)
         self.show_records(results)
         self.app.say(f"Found {len(results)} records. Click Show all to see everything again.")
 
     def show_all(self):
+        self.filter_item.set(ALL)
+        self.filter_market.set(ALL)
         self.refresh()
         self.app.say(f"Showing all {len(self.app.book.records)} records.")
