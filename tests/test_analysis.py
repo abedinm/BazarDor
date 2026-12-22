@@ -168,3 +168,30 @@ def test_family_basket(people, rice):
     assert set(basket) == set(analysis.MONTHLY_PER_PERSON)
     # Every amount is rounded to the nearest half unit
     assert all((amount * 2).is_integer() for amount in basket.values())
+
+
+def test_price_change_compares_only_markets_present_on_both_dates(make_book):
+    # Week 1: two markets. Week 2: the same two, plus a dear one that joined.
+    book = make_book(
+        [
+            ("2026-10-01", "Onion (Local)", "Karwan Bazar", 60),
+            ("2026-10-01", "Onion (Local)", "Neighbourhood Shop", 80),
+            ("2026-10-08", "Onion (Local)", "Karwan Bazar", 60),
+            ("2026-10-08", "Onion (Local)", "Neighbourhood Shop", 80),
+            ("2026-10-08", "Onion (Local)", "Supershop", 130),
+        ]
+    )
+    # Nothing got dearer, so the change is 0; the all-market average rose by 24%
+    assert analysis.price_change_percent(book.records) == 0
+    assert analysis.price_alerts(book) == []
+
+
+def test_price_change_is_none_when_no_market_is_on_both_dates(make_book):
+    book = make_book(
+        [
+            ("2026-10-01", "Onion (Local)", "Karwan Bazar", 60),
+            ("2026-10-08", "Onion (Local)", "Supershop", 90),
+        ]
+    )
+    assert analysis.price_change_percent(book.records) is None
+    assert analysis.change_text(analysis.price_change_percent(book.records)) == "not enough history"
