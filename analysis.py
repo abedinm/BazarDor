@@ -84,17 +84,25 @@ def cheapest_market(prices):
 
 
 def price_change_percent(records):
-    """Change from the first date's average price to the latest date's.
+    """Change from the first date's prices to the latest date's, market by market.
 
-    Returns None when there is only one date, because there is nothing to compare.
+    Only markets that have a price on both dates are compared. Otherwise a
+    market that joined later (say a cheap one, or a dear one) would change the
+    average and look like a price rise or fall. Returns None when there is only
+    one date, or no market has a price on both dates.
     """
-    averages = average_by_date(records)
-    if len(averages) < 2:
+    dates = sorted({record.date for record in records})
+    if len(dates) < 2:
+        return None  # nothing to compare
+    first_day, latest_day = dates[0], dates[-1]
+    first = {record.market: record.price for record in records if record.date == first_day}
+    latest = {record.market: record.price for record in records if record.date == latest_day}
+    common = [market for market in first if market in latest]
+    if not common:
         return None
-    dates = sorted(averages)
-    first = averages[dates[0]]
-    latest = averages[dates[-1]]
-    return (latest - first) / first * 100
+    first_average = float(np.mean([first[market] for market in common]))
+    latest_average = float(np.mean([latest[market] for market in common]))
+    return (latest_average - first_average) / first_average * 100
 
 
 def buy_signal(current_average, usual_average):
